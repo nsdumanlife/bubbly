@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.gea/build/
+.env
+
+.gea/
+.DS_Store

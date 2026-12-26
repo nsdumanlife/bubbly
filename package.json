@@ -1,0 +1,39 @@
+{
+  "name": "gea-bubbly",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@geajs/core": "^1.5.1",
+    "@geastack/core": "^0.1.98",
+    "@geastack/cli": "^0.1.150",
+    "@geastack/targets": "^0.2.28"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "gea": {
+    "ota": {
+      "ble": true
+    },
+    "id": "bubbly",
+    "name": "Bubbly",
+    "entry": "src/index.tsx",
+    "targets": {
+      "web": false,
+      "esp32": true,
+      "rp2350": false,
+      "geaos": false,
+      "macos": false,
+      "ios": false,
+      "tvos": false,
+      "watchos": false,
+      "android": false,
+      "windows": false
+    }
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,9 @@
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/fonts/Inter-Regular.ttf');
+}
+
+.playfield {
+  width: 100vw;
+  height: 100vh;
+}

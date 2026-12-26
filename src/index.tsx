@@ -14,10 +14,10 @@ import './styles.css'
 
 const detector = new BlowDetector()
 const bubble = new Bubble()
-const background = '#08101c'
 const blowPrompt = 'Blow gently toward the wand'
 const wandInset = 28
 const wandHeightRatio = 0.57
+const sky = loadAssetImage('assets/images/sky.png')
 const soapFilm = loadAssetImage('assets/images/soap-film.png')
 const droplets = [
   { angle: 0.14, reach: 0.94, size: 0.020, color: '#b9f2ec' },
@@ -132,8 +132,12 @@ function draw(ctx: CanvasRenderingContext2D, prompt: string, wandX: number, wand
   const margin = 24
   const footerY = height - 59
 
-  ctx.fillStyle = background
-  ctx.fillRect(0, 0, width, height)
+  if (sky.width > 0) {
+    ctx.drawImage(sky, 0, 0, width, height)
+  } else {
+    ctx.fillStyle = '#355c7d'
+    ctx.fillRect(0, 0, width, height)
+  }
 
   if (bubble.phase === 'popping') {
     drawPop(ctx)
@@ -147,10 +151,10 @@ function draw(ctx: CanvasRenderingContext2D, prompt: string, wandX: number, wand
   ctx.fillStyle = '#ecf5ff'
   ctx.fillText('Bubbly', margin, 24)
 
-  ctx.fillStyle = '#273b50'
+  ctx.fillStyle = '#7ca2b9'
   ctx.fillRect(margin, footerY, width - margin * 2, 1)
   ctx.font = '17px Inter'
-  ctx.fillStyle = '#bed0df'
+  ctx.fillStyle = '#eef7ff'
   ctx.fillText(prompt, margin, footerY + 15)
 
   ctx.flush()

@@ -166,7 +166,7 @@ function frame(ctx: CanvasRenderingContext2D, now: number): void {
   readMicrophone()
   const wandX = Display.width - wandInset
   const wandY = Display.height * wandHeightRatio
-  bubble.update(dt, Display.width, wandX, wandY, detector.blowing, detector.strength)
+  bubble.update(dt, Display.width, Display.height, wandX, wandY, detector.blowing, detector.strength)
   const contact = touch.read()
   if (contact.touching && !wasTouching) {
     bubble.tap(contact.x, contact.y, detector.blowing)

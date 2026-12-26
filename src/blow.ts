@@ -1,11 +1,12 @@
 const BLOCK_SECONDS = 0.02
 const CALIBRATION_BLOCKS = 35
+const PUFF_START_BLOCKS = 2
 
 export class BlowDetector {
   private blocks = 0
   private floor = 0
   private level = 0
-  private above = 0
+  private onsetBlocks = 0
   private below = 0
   blowing = false
   strength = 0
@@ -35,17 +36,19 @@ export class BlowDetector {
       return
     }
 
-    this.level += (rms - this.level) * (rms > this.level ? 0.55 : 0.38)
-    const start = Math.max(0.008, this.floor * 3.2 + 0.003)
+    this.level += (rms - this.level) * (rms > this.level ? 0.65 : 0.38)
+    const start = Math.max(0.0045, this.floor * 2.7 + 0.0015)
     const stop = start * 0.63
 
     if (this.blowing) {
       this.below = this.level < stop ? this.below + BLOCK_SECONDS : 0
       if (this.below >= 0.14) this.reset()
     } else {
-      this.above = this.level >= start ? this.above + BLOCK_SECONDS : 0
-      this.blowing = this.above >= 0.08
-      if (this.level < stop) this.floor += (rms - this.floor) * 0.012
+      // Require consecutive raw blocks so a click's smoothed tail cannot start a bubble.
+      const aboveStart = rms >= start && this.level >= start
+      this.onsetBlocks = aboveStart ? this.onsetBlocks + 1 : 0
+      this.blowing = this.onsetBlocks >= PUFF_START_BLOCKS
+      if (rms < start && this.level < start) this.floor += (rms - this.floor) * 0.012
     }
 
     this.strength = this.blowing
@@ -57,7 +60,7 @@ export class BlowDetector {
     this.blowing = false
     this.strength = 0
     this.level = 0
-    this.above = 0
+    this.onsetBlocks = 0
     this.below = 0
   }
 }

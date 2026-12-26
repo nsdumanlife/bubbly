@@ -5,9 +5,10 @@ export class Bubble {
   radius = 0
   age = 0
   private launchX = 0
+  private launchY = 0
   private waitForRelease = false
 
-  update(dt: number, width: number, height: number, blowing: boolean, strength: number): void {
+  update(dt: number, width: number, wandX: number, wandY: number, blowing: boolean, strength: number): void {
     if (!blowing) this.waitForRelease = false
 
     if (this.phase === 'idle' && blowing && !this.waitForRelease) {
@@ -18,20 +19,23 @@ export class Bubble {
     if (this.phase === 'growing') {
       if (blowing) {
         this.radius = Math.min(width * 0.25, this.radius + dt * (32 + 170 * strength))
-        // Hold the right edge in place so the bubble grows toward the center.
-        this.x = width - 28 - this.radius
-        this.y = height * 0.57
+        this.x = wandX - this.radius
+        this.y = wandY
         return
       }
       this.phase = 'floating'
       this.launchX = this.x
+      this.launchY = this.y
       this.age = 0
     }
 
     if (this.phase === 'floating') {
       this.age += dt
       this.x = Math.max(this.radius + 18, this.launchX - this.age * 53 + Math.sin(this.age * 4) * 9)
-      this.y -= dt * (85 + this.radius * 0.3)
+      // Fade the release wobble into the normal rise over the first few frames.
+      const wobble = Math.min(10, 3 + this.radius * 0.1)
+        * Math.sin(this.age * 24) * Math.exp(-this.age * 8)
+      this.y = this.launchY - this.age * (85 + this.radius * 0.3) - wobble
       if (this.y + this.radius < 0) {
         this.phase = 'idle'
         this.waitForRelease = blowing

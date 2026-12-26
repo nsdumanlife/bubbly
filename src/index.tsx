@@ -1,10 +1,12 @@
 import {
   Component,
   Display,
+  loadAssetImage,
   mount,
   touch,
   type CanvasRenderingContext2D,
   type GeaCanvasElement,
+  type PcmAudioStream as PcmStream,
 } from '@geastack/core'
 import { BlowDetector } from './blow'
 import { Bubble } from './bubble'
@@ -12,10 +14,27 @@ import './styles.css'
 
 const detector = new BlowDetector()
 const bubble = new Bubble()
-const pcm = new PcmAudioStream(16000)
-const background = '#100f21'
+const background = '#08101c'
+const blowPrompt = 'Blow gently toward the wand'
+const wandInset = 28
+const wandHeightRatio = 0.57
+const soapFilm = loadAssetImage('assets/images/soap-film.png')
+const droplets = [
+  { angle: 0.14, reach: 0.94, size: 0.020, color: '#b9f2ec' },
+  { angle: 0.62, reach: 0.65, size: 0.031, color: '#ffd7bb' },
+  { angle: 1.43, reach: 0.89, size: 0.018, color: '#f8aabf' },
+  { angle: 1.70, reach: 0.72, size: 0.025, color: '#d2c6ff' },
+  { angle: 2.26, reach: 0.83, size: 0.016, color: '#c0ebff' },
+  { angle: 2.93, reach: 0.74, size: 0.026, color: '#d9fff5' },
+  { angle: 3.56, reach: 0.98, size: 0.018, color: '#c0ebff' },
+  { angle: 3.94, reach: 0.78, size: 0.037, color: '#f3faff' },
+  { angle: 4.31, reach: 0.88, size: 0.022, color: '#b9f2ec' },
+  { angle: 5.29, reach: 0.83, size: 0.023, color: '#d2c6ff' },
+  { angle: 5.88, reach: 0.73, size: 0.017, color: '#c0ebff' },
+]
 
 let micStatus = 'starting'
+let pcm: PcmStream | undefined
 let lastPacket = 0
 let lastFrame = 0
 let lastPhase = ''
@@ -24,21 +43,25 @@ let wasTouching = false
 
 async function startMicrophone(): Promise<void> {
   try {
+    const capture = new PcmAudioStream(16000)
+    pcm = capture
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false },
     })
-    pcm.setInput(stream)
+    capture.setInput(stream)
     lastPacket = Date.now()
     micStatus = 'listening'
     console.log('Bubbly: microphone opened')
   } catch {
+    pcm?.close()
+    pcm = undefined
     micStatus = 'unavailable'
     console.log('Bubbly: could not open microphone')
   }
 }
 
 function readMicrophone(): void {
-  if (micStatus !== 'listening') return
+  if (micStatus !== 'listening' || !pcm) return
   const now = Date.now()
   for (let i = 0; i < 6; i += 1) {
     const block = pcm.readBase64()
@@ -49,69 +72,86 @@ function readMicrophone(): void {
   if (now - lastPacket > 250) detector.reset()
 }
 
-function drawBubble(ctx: CanvasRenderingContext2D): void {
-  const { x, y, radius: r } = bubble
-  ctx.fillCircle(x, y, r, '#423c79')
-  ctx.fillCircle(x - r * 0.035, y - r * 0.04, r * 0.91, '#302952')
-  ctx.fillCircle(x - r * 0.074, y - r * 0.055, r * 0.77, '#231e3d')
-  ctx.lineWidth = Math.max(1, r * 0.028)
-  ctx.strokeStyle = '#a89bef'
-  ctx.strokeCircle(x, y, r - 1)
+function drawFilm(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+  ctx.drawImage(soapFilm, x - radius, y - radius, radius * 2, radius * 2)
+}
 
-  ctx.strokeStyle = '#d6fcff'
-  ctx.lineWidth = Math.max(1, r * 0.058)
+function drawWand(ctx: CanvasRenderingContext2D, x: number, y: number, growing: boolean): void {
+  const ringX = x + 4
+  const radiusX = 8
+  const radiusY = 22
+
   ctx.beginPath()
-  ctx.arc(x, y, r * 0.76, 3.63, 4.80)
+  ctx.moveTo(ringX + 1, y + radiusY - 2)
+  ctx.lineTo(ringX + 23, y + 70)
+  ctx.strokeStyle = '#a86b5d'
+  ctx.lineWidth = 8
+  ctx.stroke()
+  ctx.strokeStyle = '#ecaa87'
+  ctx.lineWidth = 3
   ctx.stroke()
 
-  ctx.strokeStyle = '#ff9cce'
-  ctx.lineWidth = Math.max(1, r * 0.044)
+  ctx.drawImage(soapFilm, ringX - radiusX, y - radiusY, radiusX * 2, radiusY * 2)
+  if (growing) {
+    // The stretched film bridges the sphere and the rim until release.
+    ctx.drawImage(soapFilm, x - 12, y - 11, 20, 22)
+  }
+
   ctx.beginPath()
-  ctx.arc(x, y, r * 0.87, 0.32, 1.54)
+  ctx.moveTo(ringX + radiusX, y)
+  for (let i = 1; i <= 28; i += 1) {
+    const angle = i * Math.PI * 2 / 28
+    ctx.lineTo(ringX + Math.cos(angle) * radiusX, y + Math.sin(angle) * radiusY)
+  }
+  ctx.closePath()
+  ctx.strokeStyle = '#a86b5d'
+  ctx.lineWidth = 5
   ctx.stroke()
-  ctx.fillCircle(x - r * 0.41, y - r * 0.36, Math.max(1, r * 0.039), '#faf3ff')
+  ctx.strokeStyle = '#f1b498'
+  ctx.lineWidth = 2
+  ctx.stroke()
 }
 
 function drawPop(ctx: CanvasRenderingContext2D): void {
   const progress = Math.min(1, bubble.age / 0.32)
   const travel = 1 - (1 - progress) * (1 - progress)
-  ctx.globalAlpha = 1 - progress
-  for (let i = 0; i < 9; i += 1) {
-    const angle = i * Math.PI * 2 / 9
-    const distance = bubble.radius * (0.72 + travel * (0.42 + (i % 3) * 0.13)) + travel * 15
+  ctx.globalAlpha = (1 - progress) * (1 - progress)
+  for (const { angle, reach, size, color } of droplets) {
+    const distance = bubble.radius * (0.94 + travel * reach * 0.55) + travel * 12
     const x = bubble.x + Math.cos(angle) * distance
     const y = bubble.y + Math.sin(angle) * distance + progress * progress * 14
-    const color = i % 2 === 0 ? '#d6fcff' : '#ff9cce'
-    ctx.fillCircle(x, y, Math.max(1, bubble.radius * 0.065) * (1 - progress * 0.65), color)
+    const radius = Math.max(1, bubble.radius * size * (1 - progress * 0.72))
+    ctx.fillCircle(x, y, radius, color)
   }
   ctx.globalAlpha = 1
 }
 
-function draw(ctx: CanvasRenderingContext2D, prompt: string): void {
+function draw(ctx: CanvasRenderingContext2D, prompt: string, wandX: number, wandY: number): void {
   const width = Display.width
   const height = Display.height
+  const margin = 24
+  const footerY = height - 59
+
   ctx.fillStyle = background
   ctx.fillRect(0, 0, width, height)
 
-  ctx.font = '32px Inter'
-  ctx.fillStyle = '#f1e8ff'
-  ctx.fillText('Bubbly', 27, 29)
-
-  ctx.font = '19px Inter'
-  ctx.fillStyle = '#cfc3ec'
-  ctx.fillText(prompt, 28, height - 69)
-
-  if (bubble.phase === 'idle' && detector.ready && prompt === 'Blow toward the right edge') {
-    const x = width - 26
-    const y = height * 0.57
-    ctx.fillCircle(x, y, 5, '#d6fcff')
-    ctx.fillCircle(x - 17, y, 3, '#aa9ad6')
-    ctx.fillCircle(x - 31, y, 2, '#76679f')
-  } else if (bubble.phase === 'popping') {
+  if (bubble.phase === 'popping') {
     drawPop(ctx)
   } else if (bubble.phase === 'growing' || bubble.phase === 'floating') {
-    drawBubble(ctx)
+    drawFilm(ctx, bubble.x, bubble.y, bubble.radius)
   }
+
+  drawWand(ctx, wandX, wandY, bubble.phase === 'growing')
+
+  ctx.font = '28px Inter'
+  ctx.fillStyle = '#ecf5ff'
+  ctx.fillText('Bubbly', margin, 24)
+
+  ctx.fillStyle = '#273b50'
+  ctx.fillRect(margin, footerY, width - margin * 2, 1)
+  ctx.font = '17px Inter'
+  ctx.fillStyle = '#bed0df'
+  ctx.fillText(prompt, margin, footerY + 15)
 
   ctx.flush()
 }
@@ -120,24 +160,28 @@ function frame(ctx: CanvasRenderingContext2D, now: number): void {
   const dt = lastFrame === 0 ? 0 : Math.min(0.08, (now - lastFrame) / 1000)
   lastFrame = now
   readMicrophone()
-  bubble.update(dt, Display.width, Display.height, detector.blowing, detector.strength)
+  const wandX = Display.width - wandInset
+  const wandY = Display.height * wandHeightRatio
+  bubble.update(dt, Display.width, wandX, wandY, detector.blowing, detector.strength)
   const contact = touch.read()
   if (contact.touching && !wasTouching) {
     bubble.tap(contact.x, contact.y, detector.blowing)
   }
   wasTouching = contact.touching
 
-  let prompt = 'Blow toward the right edge'
+  let prompt = blowPrompt
   if (micStatus === 'unavailable' || (micStatus === 'listening' && Date.now() - lastPacket > 1500)) {
     prompt = 'Microphone unavailable'
   } else if (!detector.ready) {
     prompt = 'Listening…'
-  } else if (bubble.phase === 'growing' || bubble.phase === 'floating') {
+  } else if (bubble.phase === 'growing') {
+    prompt = 'Stop blowing to let it float'
+  } else if (bubble.phase === 'floating') {
     prompt = 'Tap the bubble to pop it'
   }
 
   if (bubble.phase !== 'idle' || bubble.phase !== lastPhase || prompt !== lastPrompt) {
-    draw(ctx, prompt)
+    draw(ctx, prompt, wandX, wandY)
     lastPhase = bubble.phase
     lastPrompt = prompt
   }
@@ -153,8 +197,10 @@ class App extends Component<GeaCanvasElement> {
     if (!this.el) return
     const ctx = this.el.getContext('2d')
     Display.setFrameRate(30)
-    requestAnimationFrame((timestamp) => frame(ctx, timestamp))
-    void startMicrophone()
+    requestAnimationFrame((timestamp) => {
+      void startMicrophone()
+      frame(ctx, timestamp)
+    })
   }
 }
 
